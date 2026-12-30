@@ -10,10 +10,10 @@
 
 | 規範 | 用途 |
 | --- | --- |
-| [tech-stack.md](.agent-rules/tech-stack.md) | 技術堆疊：單檔 Python 標準函式庫 CLI＋macOS launchd |
+| [tech-stack.md](.agent-rules/tech-stack.md) | 技術堆疊：Python 標準函式庫 CLI＋macOS launchd |
 | [project-structure.md](.agent-rules/project-structure.md) | 專案目錄結構與文件歸屬 |
 | [tracking.md](.agent-rules/tracking.md) | 工作追蹤：git 歷史與 PR，執行紀錄在使用者的 ~/.devsweep |
-| [verification.md](.agent-rules/verification.md) | 驗證：沒有自動測試，scan 為唯讀；文件檢查 |
+| [verification.md](.agent-rules/verification.md) | 驗證：部分有自動測試，scan 為唯讀；文件檢查 |
 
 `docs/` 各分類的用途見 [project-structure.md](.agent-rules/project-structure.md)。
 

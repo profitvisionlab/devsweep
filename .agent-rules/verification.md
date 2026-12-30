@@ -4,7 +4,7 @@
 
 ## 用途
 
-驗證：沒有自動測試，scan 為唯讀；文件檢查
+驗證：部分有自動測試，scan 為唯讀；文件檢查
 
 ## 適用範圍
 
@@ -12,12 +12,14 @@
 
 ## 現況
 
-沒有測試檔、lint 設定或 CI（沒有 `.github/workflows/`），目前沒有自動檢查。
+`dedupe.py`、`daily.py` 與 `devsweep.py worktrees` 有測試；`scan`／`apply` 沒有。沒有 lint 設定或 CI（沒有 `.github/workflows/`）。
 
 ## 可做的檢查
 
+- `python3 tests/test_dedupe.py`、`tests/test_worktrees.py`、`tests/test_daily.py`：只在暫存目錄執行，需要 macOS／APFS；請另以 `/usr/bin/python3` 跑一次。
+- `python3 -I dedupe.py --root <資料夾>`：只量測；加 `--yes` 會替換檔案，不得作為驗證手段。
 - `python3 -I devsweep.py scan`：預設只量測並寫 manifest，不改動專案（README 規則 1）；但仍會寫入 `~/.devsweep`。
-- `python3 -I devsweep.py worktrees`：只輸出報告。
+- `python3 -I devsweep.py worktrees`：只輸出報告；加 `--yes` 會移除工作區，不得作為驗證手段。
 - `apply` 會移動或刪除檔案，不得作為驗證手段，且沒有 `--yes` 會拒絕（README 規則 2）。
 - `launchd/install.sh` 會改動使用者的 LaunchAgents，驗證時不執行。
 
