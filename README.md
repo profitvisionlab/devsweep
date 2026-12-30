@@ -36,6 +36,17 @@ python3 -I devsweep.py ledger                    # history
 
 Without `--purge`, `apply` moves items to `~/.Trash/devsweep-<run>/`. Trash frees nothing until emptied; use it when you want a second look before committing.
 
+### Share identical files (`dedupe`, macOS / APFS)
+
+Agents copy the same inputs into every test run. `dedupe` makes byte-identical files share disk blocks with `clonefile`. No path is removed; content, mode, times and extended attributes stay the same, and editing one copy never changes another. File creation time is not kept.
+
+```bash
+python3 -I dedupe.py --root ~/Developer/_artifacts          # measure only
+python3 -I dedupe.py --root ~/Developer/_artifacts --yes    # act
+```
+
+Each pair is compared byte for byte before an atomic rename. Skipped: agent state, `--protect` paths, `.git`, PostgreSQL data directories, hard links, files with an ACL or flags, files open in any process, and files changed within `--idle-hours` (default 12). Protect folders that hold live scheduled jobs. The summary goes to `~/.devsweep/runs/`, the per-file list to `~/.devsweep/logs/` (not in git).
+
 ### Weekly scan (launchd, macOS)
 
 ```bash
@@ -70,6 +81,8 @@ Free space went from 1.4 GB to 31.4 GB. Nothing under `~/.codex` or `~/.claude` 
 **九條規則**：預設 `scan` 只量測不改動；`apply` 只處理 `scan` 判定可重建的項目，先寫 manifest 再動手，沒有 `--yes` 一律拒絕；agent 環境只回報大小；可重建要有 lockfile 證據；有程序在跑或 48 小時內有動的專案跳過；pnpm 的 `node_modules` 是 APFS clone，刪了不釋放（實測），跳過；釋放量用 `df` 實測，不信 `du`；全部進 git；worktree 只列不刪。
 
 **用法**見上方指令。`launchd/install.sh` 裝每週一 09:00 的掃描，只掃不刪。
+
+**共用相同檔案（`dedupe`）**：`python3 -I dedupe.py --root <資料夾>` 只量測，加 `--yes` 才執行。用 APFS clone 讓內容相同的檔案共用空間，不刪任何檔案；內容、權限、修改時間與延伸屬性不變，改其中一份不影響其他份（檔案建立時間不保留）。逐位元組比對後才以原子方式替換；跳過 agent 環境、`--protect` 路徑、`.git`、PostgreSQL 資料目錄、使用中及 12 小時內改過的檔案。內含排程程式的資料夾請用 `--protect` 排除。
 
 **實測**：三次 apply 共釋放約 29.6G，可用空間 1.4G → 31.4G，`~/.codex`、`~/.claude` 完全未動。
 
