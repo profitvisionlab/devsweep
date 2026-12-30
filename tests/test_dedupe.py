@@ -2,12 +2,14 @@
 import ctypes
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -108,6 +110,20 @@ class Dedupe(unittest.TestCase):
         os.utime(b, (OLD + 5, OLD + 5))
         self.assertEqual(dedupe.replace_with_clone(ea, eb), "changed-meanwhile")
         self.assertEqual(os.listdir(b.parent), ["x"])
+
+    def test_second_run_finds_nothing(self):
+        self.put("a/x"), self.put("b/x")
+        self.run_cli("--yes")
+        self.assertIn(" 0 duplicates", self.run_cli("--yes"))
+
+    def test_folders_of_scheduled_jobs_are_found(self):
+        agents = self.home / "Library/LaunchAgents"
+        agents.mkdir(parents=True)
+        (self.root / "job/bin").mkdir(parents=True)
+        (agents / "x.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/sh", f"{self.root}/job/bin/run.sh"]}))
+        (agents / "broken.plist").write_text("no")
+        with mock.patch.object(Path, "home", return_value=self.home):
+            self.assertEqual(dedupe.launchd_folders([str(self.root)]), [self.root / "job"])
 
 
 if __name__ == "__main__":

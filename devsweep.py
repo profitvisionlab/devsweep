@@ -287,34 +287,109 @@ def act(run: Run, purge: bool, limit: int | None) -> None:
     run.freed_bytes_actual = before - df_used(HOME)
 
 
-def cmd_worktrees(roots: list[Path]) -> None:
-    """List every git worktree with dirty/merged/pushed state. Never removes anything."""
-    seen: set[str] = set()
-    for root in roots:
-        for dirpath, dirnames, _ in os.walk(root):
-            here = Path(dirpath)
-            if is_protected(here) or here.name in PRUNE - {".git"}:
-                dirnames[:] = []
+# Ignored files that a build or install recreates. Anything else ignored (.env, uploads,
+# local notes) exists only in that worktree, so the worktree is kept.
+REBUILDABLE_IGNORED = set(ARTIFACTS) | {"venv", "coverage", ".open-next", ".wrangler", "build", "out", ".DS_Store",
+                                        "next-env.d.ts", ".graph-indexer"}
+
+
+def find_repos(roots: list[Path], depth: int = 3) -> list[Path]:
+    repos: list[Path] = []
+    stack = [(r, 0) for r in roots]
+    while stack:
+        here, level = stack.pop()
+        if is_protected(here) or here.name in PRUNE | {"_artifacts", ".worktrees"}:
+            continue
+        if (here / ".git").is_dir():
+            repos.append(here)
+        if level < depth:
+            try:
+                stack += [(Path(e.path), level + 1) for e in os.scandir(here) if e.is_dir(follow_symlinks=False)]
+            except OSError:
                 continue
-            if ".git" in dirnames and (here / ".git").is_dir():
-                dirnames.remove(".git")
-                out = git(here, "worktree", "list", "--porcelain") or ""
-                for block in out.split("\n\n"):
-                    wt = next((l[9:] for l in block.splitlines() if l.startswith("worktree ")), None)
-                    if not wt or wt in seen:
-                        continue
-                    seen.add(wt)
-                    wp = Path(wt)
-                    br = git(wp, "branch", "--show-current") or "(detached)"
-                    dirty = len((git(wp, "status", "--porcelain") or "").splitlines()) if wp.exists() else None
-                    merged = git(here, "merge-base", "--is-ancestor", br, "main") is not None if br != "(detached)" else False
-                    upstream = git(wp, "rev-parse", "--abbrev-ref", "@{u}") if wp.exists() else None
-                    ahead = git(wp, "rev-list", "--count", "@{u}..HEAD") if upstream else "no-upstream"
-                    size = du(wp) if wp.exists() else 0
-                    flag = "MISSING" if not wp.exists() else ("CANDIDATE" if dirty == 0 and merged and ahead == "0" else "")
-                    print(f"{human(size):>8}  dirty={dirty!s:>4} merged={str(merged):5} ahead={ahead:>11}  {br:45} {wt}  {flag}")
-    print("\nCANDIDATE = clean, merged into main, nothing unpushed. devsweep never removes worktrees;"
-          " decide yourself with `git worktree remove <path>`.")
+    return repos
+
+
+def worktree_reason(wt: Path, cwds: set[str], idle_days: float) -> str:
+    """'' when the worktree can go; otherwise why it stays. Any doubt keeps it."""
+    if wt.parent.name != ".worktrees":
+        return "outside .worktrees"
+    if is_protected(wt):
+        return "protected"
+    if any(c == str(wt) or c.startswith(str(wt) + "/") for c in cwds):
+        return "in use"
+    status = subprocess.run(["git", "-C", str(wt), "status", "--porcelain", "-z", "--ignored", "--no-renames"],
+                            capture_output=True, text=True, errors="surrogateescape")
+    gitdir, head = git(wt, "rev-parse", "--absolute-git-dir"), git(wt, "rev-parse", "HEAD")
+    if status.returncode or not gitdir or not head:
+        return "git cannot read it"
+    for item in filter(None, status.stdout.split("\0")):
+        name = item[3:].rstrip("/").rsplit("/", 1)[-1]
+        if not item.startswith("!!"):
+            return "uncommitted changes"
+        if name not in REBUILDABLE_IGNORED and not name.endswith(".tsbuildinfo"):
+            return f"local-only file {name}"
+    if not git(wt, "branch", "-r", "--contains", head):
+        return "not pushed"
+    seen = [f.stat().st_mtime for f in (Path(gitdir, "logs", "HEAD"), Path(gitdir, "index"), wt) if f.exists()]
+    age = (dt.datetime.now().timestamp() - max(seen)) / 86400
+    return f"active {age:.1f} days ago" if age < idle_days else ""
+
+
+def cmd_worktrees(roots: list[Path], yes: bool = False, idle_days: float = 7, sizes: bool = True) -> dict:
+    """List worktrees; with yes, remove the ones that hold nothing that exists only there. Never forces."""
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"  # reading status must not refresh the index, which is the idle signal
+    cwds = process_cwds()
+    todo: list[tuple[Path, Path]] = []
+    kept: dict[str, int] = {}
+    for repo in find_repos(roots):
+        for block in (git(repo, "worktree", "list", "--porcelain") or "").split("\n\n")[1:]:
+            lines = block.splitlines()
+            wt = next((Path(l[9:]) for l in lines if l.startswith("worktree ")), None)
+            if wt is None:
+                continue
+            why = ("missing" if not wt.exists() else "locked" if any(l.startswith("locked") for l in lines)
+                   else worktree_reason(wt, cwds, idle_days))
+            if why:
+                key = "local-only file" if why.startswith("local-only") else "recently active" if why.startswith("active") else why
+                kept[key] = kept.get(key, 0) + 1
+            else:
+                todo.append((repo, wt))
+    total = 0
+    removed: list[dict] = []
+    failed = 0
+    before = df_used(HOME)
+    for repo, wt in todo:
+        size = du(wt) if sizes else 0
+        total += size
+        line = f"{human(size):>8}  {wt}"
+        if yes:
+            head, branch = git(wt, "rev-parse", "HEAD"), git(wt, "branch", "--show-current")
+            why = worktree_reason(wt, process_cwds(), idle_days)  # state may have changed while listing
+            r = None if why else subprocess.run(["git", "-C", str(repo), "worktree", "remove", str(wt)],
+                                                capture_output=True, text=True)
+            if r is not None and r.returncode == 0:
+                removed.append(dict(path=str(wt), repo=str(repo), branch=branch or None, head=head, size_bytes=size))
+                line = "removed " + line
+            else:
+                failed += 1
+                line = "kept    " + line + f"  ({why or (r.stderr.strip() if r else '')})"
+        print(line)
+    print(f"\n{len(todo)} removable, {human(total)} (du). Kept: "
+          + (", ".join(f"{k} {v}" for k, v in sorted(kept.items(), key=lambda x: -x[1])) or "none"))
+    if yes and removed:
+        ensure_state_repo()
+        run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        freed = before - df_used(HOME)
+        out = STATE / "runs" / f"{run_id}-worktrees.json"
+        out.write_text(json.dumps(dict(run_id=run_id, mode="worktrees", idle_days=idle_days, removed=removed,
+                                       freed_bytes_actual=freed), ensure_ascii=False, indent=2))
+        commit_state(f"worktrees {run_id}: {len(removed)} removed, {human(freed)} freed (df)")
+        print(f"{len(removed)} removed, {failed} kept, df measured {human(freed)}. Branches and commits stay in the repo."
+              f"\nmanifest: {out}")
+    elif not yes:
+        print("nothing changed; add --yes to remove them")
+    return dict(count=len(todo), bytes=total, removed=len(removed), failed=failed)
 
 
 def main() -> int:
@@ -323,7 +398,8 @@ def main() -> int:
     ap.add_argument("--root", action="append", help="directory to scan (repeatable); default ~/Developer")
     ap.add_argument("--protect", action="append", help="extra path that is never a target (repeatable)")
     ap.add_argument("--idle-hours", type=float, default=48, help="project must be untouched this long (default 48)")
-    ap.add_argument("--yes", action="store_true", help="required for apply to act")
+    ap.add_argument("--idle-days", type=float, default=7, help="worktrees: untouched this long (default 7)")
+    ap.add_argument("--yes", action="store_true", help="required for apply and worktrees to act")
     ap.add_argument("--purge", action="store_true", help="apply: delete instead of moving to ~/.Trash (Trash frees nothing until emptied)")
     ap.add_argument("--limit", type=int, help="apply: act on at most N items (try 1 first and read the df delta)")
     ap.add_argument("--only", help="apply: only candidates whose path contains this string")
@@ -340,7 +416,7 @@ def main() -> int:
 
     roots = [Path(r).expanduser() for r in (a.root or [str(HOME / "Developer")])]
     if a.mode == "worktrees":
-        cmd_worktrees(roots)
+        cmd_worktrees(roots, yes=a.yes, idle_days=a.idle_days)
         return 0
 
     now = dt.datetime.now()

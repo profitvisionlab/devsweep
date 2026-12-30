@@ -13,7 +13,7 @@ Default mode only measures. `--yes` acts. Before a file is replaced:
 
 Skipped: agent state, symlinks, hard links, files with flags or an ACL, files
 changed within --idle-hours, files open in any process, .git directories,
-and PostgreSQL data directories.
+PostgreSQL data directories, and folders that a LaunchAgent runs from.
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ import errno
 import hashlib
 import json
 import os
+import plistlib
 import stat
 import struct
 import subprocess
@@ -99,8 +100,8 @@ def has_acl(path: str) -> bool:
     return True
 
 
-def copy_metadata(src: str, dst: str) -> None:
-    """Give dst the xattrs, mode and times of src."""
+def copy_metadata(src: str, dst: str) -> bool:
+    """Give dst the xattrs, mode and times of src. False when macOS will not keep an xattr as it was."""
     want = xattrs(src)
     for name in xattrs(dst):
         if name not in want:
@@ -110,8 +111,7 @@ def copy_metadata(src: str, dst: str) -> None:
     s = os.stat(src, follow_symlinks=False)
     os.chmod(dst, stat.S_IMODE(s.st_mode))
     os.utime(dst, ns=(s.st_atime_ns, s.st_mtime_ns))
-    if xattrs(dst) != want:
-        raise OSError(errno.EIO, "extended attributes differ", dst)
+    return xattrs(dst) == want
 
 
 def same_bytes(a: str, b: str) -> bool:
@@ -140,6 +140,28 @@ def sample_hash(path: str, size: int) -> bytes:
 def open_files() -> set[str]:
     r = subprocess.run(["lsof", "-n", "-P", "-w", "-Fn"], capture_output=True, text=True, errors="replace")
     return {line[1:] for line in r.stdout.splitlines() if line.startswith("n/")}
+
+
+def launchd_folders(roots: list[str]) -> list[Path]:
+    """Top-level folders under a root that the user's scheduled jobs run from. Never touched."""
+    found = set()
+    for plist in (Path.home() / "Library" / "LaunchAgents").glob("*.plist"):
+        try:
+            job = plistlib.loads(plist.read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            continue
+        stack = [job]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                stack += x.values()
+            elif isinstance(x, list):
+                stack += x
+            elif isinstance(x, str):
+                for r in roots:
+                    for part in x.split(r + os.sep)[1:]:
+                        found.add(Path(r, part.split(os.sep)[0]))
+    return sorted(p for p in found if p.is_dir())
 
 
 class Entry:
@@ -193,17 +215,26 @@ def group(entries: list[Entry], pool: ThreadPoolExecutor) -> list[list[Entry]]:
     by_size: dict[int, list[Entry]] = collections.defaultdict(list)
     for e in entries:
         by_size[e.size].append(e)
-    todo = [e for l in by_size.values() if len(l) > 1 for e in l]
+    same_size = [e for l in by_size.values() if len(l) > 1 for e in l]
+
+    def measure(e: Entry) -> None:
+        try:
+            e.private = private_size(e.path)
+        except OSError:
+            e.private = 0
 
     def probe(e: Entry) -> bytes | None:
         try:
-            e.private = private_size(e.path)
             return sample_hash(e.path, e.size)
         except OSError:
             return None
 
+    list(pool.map(measure, same_size))
+    # sizes where every file already shares its blocks need no reading: repeat runs stay fast
+    todo = [e for l in by_size.values() if len(l) > 1 and any(e.private > 0 for e in l) for e in l]
+
     by_hash: dict[tuple[int, bytes], list[Entry]] = collections.defaultdict(list)
-    for e, h in zip(todo, pool.map(probe, todo, chunksize=64)):
+    for e, h in zip(todo, pool.map(probe, todo)):
         if h is not None:
             by_hash[(e.size, h)].append(e)
     # least private first: a file already sharing its blocks is the best source
@@ -220,9 +251,10 @@ def replace_with_clone(src: Entry, dst: Entry) -> str:
         pstat = os.stat(parent)
         clonefile(src.path, tmp)
         try:
+            if not copy_metadata(dst.path, tmp):
+                return "xattr-differs"
             if not same_bytes(tmp, dst.path):
                 return "content-differs"
-            copy_metadata(dst.path, tmp)
             now = os.stat(dst.path, follow_symlinks=False)
             if (now.st_size, now.st_mtime_ns, now.st_ino, now.st_nlink) != (dst.size, dst.mtime_ns, dst.ino, 1):
                 return "changed-meanwhile"
@@ -249,6 +281,10 @@ def main() -> int:
         return 2
     devsweep.PROTECTED.extend(Path(p).expanduser().resolve() for p in (a.protect or []))
     roots = [str(Path(r).expanduser().resolve()) for r in a.root]
+    live = launchd_folders(roots)
+    devsweep.PROTECTED.extend(live)
+    if live:
+        print("scheduled jobs run from here, skipped: " + ", ".join(p.name for p in live))
     started, t0 = dt.datetime.now(), time.time()
     skipped: collections.Counter = collections.Counter()
     results: collections.Counter = collections.Counter()
@@ -289,7 +325,7 @@ def main() -> int:
         log = devsweep.STATE / "logs" / f"dedupe-{run_id}.tsv"
         before = devsweep.df_used(devsweep.HOME)
         with log.open("w") as out:
-            for (src, dst), res in zip(pairs, pool.map(lambda p: replace_with_clone(*p), pairs, chunksize=16)):
+            for (src, dst), res in zip(pairs, pool.map(lambda p: replace_with_clone(*p), pairs)):
                 results[res] += 1
                 if res == "cloned":
                     saved[where(dst.path)] += dst.private
