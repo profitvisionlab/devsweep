@@ -8,8 +8,8 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -122,7 +122,7 @@ class Dedupe(unittest.TestCase):
         (self.root / "job/bin").mkdir(parents=True)
         (agents / "x.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/sh", f"{self.root}/job/bin/run.sh"]}))
         (agents / "broken.plist").write_text("no")
-        with mock.patch.object(Path, "home", return_value=self.home):
+        with unittest.mock.patch.object(Path, "home", return_value=self.home):
             self.assertEqual(dedupe.launchd_folders([str(self.root)]), [self.root / "job"])
 
 
