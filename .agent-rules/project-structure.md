@@ -41,7 +41,6 @@
 | `docs/research/` | 研究資料（例如各平台磁碟量測） |
 | `docs/architecture/` | 架構與決策紀錄 |
 | `docs/tracking/devlog/` | 開發過程與驗證紀錄 |
-| `docs/tracking/handoff/` | 目前狀態與接續事項 |
 | `docs/guides/` | 操作與使用指南 |
 
 目錄以 `.gitkeep` 佔位；放入實際文件後可刪除。
