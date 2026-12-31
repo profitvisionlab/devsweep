@@ -16,13 +16,17 @@
 - **執行紀錄**：屬於工具本身的功能，不在本 repo——每次執行都在 `~/.devsweep` commit manifest，`ledger.jsonl` 每項一行（README 規則 8）。
 - **交接與待辦**：一律用 GitHub issue 和 PR，不使用 `docs/tracking/handoff/`（Ben 2026-12-31 決定）。
 - **開發與驗證紀錄**：寫在 PR 說明，不使用 `docs/tracking/devlog/`（Ben 2026-12-31 決定）。
+- **實測結果**：新的實測紀錄同樣寫在 PR 說明；README「Measured results」只寫現況摘要（Ben 2026-12-31 決定）。
 
 ## 作法
 
 - 變更走分支與 PR，PR 說明寫明改了什麼與驗證方式。
 - 改變行為的變更（例如判定可重建的條件、保護清單）同步更新 README 的規則與用法。
 
+## 用到再定
+
+- 目前沒有發佈版本，維持不設 CHANGELOG 與版本號（Ben 2026-12-31 決定）。
+
 ## 待 Ben 確認
 
-- 是否需要 CHANGELOG 或版本號（目前沒有發佈版本）。
-- 新的實測結果是否繼續記在 README「Measured results」。
+目前沒有。

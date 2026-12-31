@@ -23,10 +23,12 @@
 
 ## 依賴原則
 
-目前零第三方依賴。README 的實測與規則都以 macOS／APFS 為前提（例如 pnpm `node_modules` 為 APFS clone）。
+目前零第三方依賴，之後也維持零依賴（Ben 2026-12-31 決定）。README 的實測與規則都以 macOS／APFS 為前提（例如 pnpm `node_modules` 為 APFS clone）。
+
+## 用到再定
+
+- 支援平台維持 macOS；Linux 等其他平台（clone 與 `df` 行為未記載）等真的需要再評估（Ben 2026-12-31 決定）。
 
 ## 待 Ben 確認
 
 - 支援的最低 Python 版本（程式用 `from __future__ import annotations`，未宣告版本）。
-- 是否正式支援 macOS 以外的平台（Linux 的 clone 與 `df` 行為未記載）。
-- 是否維持零第三方依賴作為規則。
