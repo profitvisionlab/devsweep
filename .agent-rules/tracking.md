@@ -15,7 +15,7 @@
 - **變更紀錄**：git 歷史目前只有一個 commit（初版）。沒有 CHANGELOG、issue 或 devlog。
 - **執行紀錄**：屬於工具本身的功能，不在本 repo——每次執行都在 `~/.devsweep` commit manifest，`ledger.jsonl` 每項一行（README 規則 8）。
 - **交接與待辦**：一律用 GitHub issue 和 PR，不使用 `docs/tracking/handoff/`（Ben 2026-12-31 決定）。
-- `docs/tracking/devlog/` 骨架已建，尚未使用。
+- **開發與驗證紀錄**：寫在 PR 說明，不使用 `docs/tracking/devlog/`（Ben 2026-12-31 決定）。
 
 ## 作法
 
@@ -25,4 +25,4 @@
 ## 待 Ben 確認
 
 - 是否需要 CHANGELOG 或版本號（目前沒有發佈版本）。
-- 新的實測結果（README「Measured results」）是否改記在 `docs/tracking/devlog/`。
+- 新的實測結果是否繼續記在 README「Measured results」。
