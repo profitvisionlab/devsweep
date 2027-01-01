@@ -26,6 +26,7 @@
 │   ├── com.devsweep.daily.plist # 每日排程範本
 │   ├── install-daily.sh  # 安裝／移除每日排程
 │   └── install.sh        # 安裝／移除每週 scan
+├── .github/workflows/    # CI（見 verification.md）
 ├── .agent-rules/         # 細部規範（本檔所在）
 ├── .claude/ .agents/     # Claude Code／Codex 的 skill（project-scaffold）
 └── docs/                 # 專案文件（分類見下，目前皆為空）

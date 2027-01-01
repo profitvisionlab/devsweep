@@ -22,6 +22,8 @@ Codex and Claude Code open a fresh git worktree per task and rarely remove it. E
 
 ## Usage
 
+Requires Python 3.9 or later. The `/usr/bin/python3` that ships with macOS is enough; there are no other dependencies.
+
 ```bash
 python3 -I devsweep.py scan                      # default root ~/Developer
 python3 -I devsweep.py scan --root ~/src --protect ~/src/keep-me
@@ -90,7 +92,7 @@ Free space went from 1.4 GB to 31.4 GB. Nothing under `~/.codex` or `~/.claude` 
 
 **九條規則**：預設 `scan` 只量測不改動；`apply` 只處理 `scan` 判定可重建的項目，先寫 manifest 再動手，沒有 `--yes` 一律拒絕；agent 環境只回報大小；可重建要有 lockfile 證據；有程序在跑或 48 小時內有動的專案跳過；pnpm 的 `node_modules` 是 APFS clone，刪了不釋放（實測），跳過；釋放量用 `df` 實測，不信 `du`；全部進 git；worktree 預設只列出，加 `--yes` 且確定不會遺失內容才移除。
 
-**用法**見上方指令。`launchd/install.sh` 裝每週一 09:00 的掃描，只掃不刪。
+**用法**見上方指令，需要 Python 3.9 以上，macOS 內建的 `/usr/bin/python3` 就能用，沒有其他依賴。`launchd/install.sh` 裝每週一 09:00 的掃描，只掃不刪。
 
 **共用相同檔案（`dedupe`）**：`python3 -I dedupe.py --root <資料夾>` 只量測，加 `--yes` 才執行。用 APFS clone 讓內容相同的檔案共用空間，不刪任何檔案；內容、權限、修改時間與延伸屬性不變，改其中一份不影響其他份（檔案建立時間不保留）。逐位元組比對後才以原子方式替換；跳過 agent 環境、`--protect` 路徑、`.git`、PostgreSQL 資料目錄、使用中及 12 小時內改過的檔案。LaunchAgents 排程會用到的資料夾自動跳過。
 
