@@ -12,7 +12,7 @@
 
 ## 現行堆疊
 
-- **語言**：Python 3，主程式 [`devsweep.py`](../devsweep.py)、[`dedupe.py`](../dedupe.py) 與 [`daily.py`](../daily.py)（shebang `#!/usr/bin/env python3`）。
+- **語言**：最低 Python 3.9，與 macOS 內建的 `/usr/bin/python3` 一致（維護者 2027-01-01 決定）；主程式 [`devsweep.py`](../devsweep.py)、[`dedupe.py`](../dedupe.py) 與 [`daily.py`](../daily.py)（shebang `#!/usr/bin/env python3`）。
 - **依賴**：只用標準函式庫（`argparse`、`json`、`shutil`、`subprocess`、`dataclasses`、`pathlib` 等）；沒有 `requirements.txt`、`pyproject.toml` 或 lockfile。
 - **執行方式**：README 一律寫 `python3 -I devsweep.py <scan|apply|worktrees|ledger>` 與 `python3 -I dedupe.py --root <資料夾>`。
 - **外部指令**：程式呼叫 `git`、`df`、`du` 等系統指令（README 規則 7、9）。
@@ -31,4 +31,4 @@
 
 ## 待 Ben 確認
 
-- 支援的最低 Python 版本（程式用 `from __future__ import annotations`，未宣告版本）。
+目前沒有。
